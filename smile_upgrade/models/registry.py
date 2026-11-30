@@ -1,3 +1,4 @@
+import copy
 import inspect
 import logging
 import os
@@ -41,6 +42,11 @@ def new(
         )
     with cls._lock:
         upgrades = False
+        # _run_upgrade_pre updates config["init"] / config["update"] in place,
+        # and these are the very objects received as arguments: keep copies
+        # of the original values for the second native_new call.
+        original_install_modules = copy.copy(install_modules)
+        original_upgrade_modules = copy.copy(upgrade_modules)
         try:
             with UpgradeManager(db_name) as upgrade_manager:
                 upgrades = upgrade_manager.upgrades
@@ -56,8 +62,8 @@ def new(
                     _run_upgrade_pre(upgrade_manager)
                     native_new(
                         db_name,
-                        install_modules=install_modules,
-                        upgrade_modules=upgrade_modules,
+                        install_modules=config["init"],
+                        upgrade_modules=config["update"],
                         update_module=update_module,
                         reinit_modules=reinit_modules,
                         new_db_demo=new_db_demo,
@@ -71,10 +77,13 @@ def new(
                     _logger.info("no upgrade to load")
             # Remove base from "init", to avoid update of the module
             config["init"].pop("base", None)
+            if isinstance(original_install_modules, dict):
+                # Not aliased to config["init"] anymore: drop base here too
+                original_install_modules.pop("base", None)
             registry = native_new(
                 db_name,
-                install_modules=install_modules,
-                upgrade_modules=upgrade_modules,
+                install_modules=original_install_modules,
+                upgrade_modules=original_upgrade_modules,
                 update_module=update_module,
                 reinit_modules=reinit_modules,
                 new_db_demo=new_db_demo,

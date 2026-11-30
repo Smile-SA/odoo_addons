@@ -1,0 +1,92 @@
+from contextlib import contextmanager
+from unittest import mock
+
+from odoo.modules.registry import Registry
+from odoo.tests.common import BaseCase
+from odoo.tools import config
+
+from odoo.addons.smile_upgrade.models import registry as registry_module
+
+
+class FakeUpgradeManager:
+    upgrades = True
+
+    def __init__(self, db_in_creation=False):
+        self.db_in_creation = db_in_creation
+        self.modules_to_upgrade = ["module_a"]
+        self.modules_to_install_at_creation = ["module_b"]
+        self.code_version = "test"
+
+    def _get_upgrades(self):
+        return True
+
+    def pre_load(self):
+        pass
+
+    def post_load(self):
+        pass
+
+    def reload_translations(self):
+        pass
+
+    def set_db_version(self):
+        pass
+
+
+class TestRegistryNew(BaseCase):
+    @contextmanager
+    def _patched(self, db_in_creation):
+        manager = FakeUpgradeManager(db_in_creation)
+        calls = []
+
+        def fake_native_new(db_name, **kwargs):
+            # Snapshot the arguments: dicts may be modified afterwards
+            calls.append({
+                "install_modules": dict(kwargs["install_modules"]),
+                "upgrade_modules": dict(kwargs["upgrade_modules"]),
+            })
+            return mock.sentinel.registry
+
+        saved = {k: config[k] for k in ("init", "update")}
+        config["init"], config["update"] = {"base": True}, {}
+        try:
+            with mock.patch.object(
+                registry_module, "native_new", fake_native_new
+            ), mock.patch.object(
+                registry_module, "_is_db_initialization", return_value=True
+            ), mock.patch.object(
+                registry_module, "UpgradeManager"
+            ) as manager_cls, mock.patch.object(
+                registry_module, "get_odoo_bool_option", return_value=False
+            ):
+                manager_cls.return_value.__enter__.return_value = manager
+                yield calls
+        finally:
+            config["init"], config["update"] = saved["init"], saved["update"]
+
+    def _new(self):
+        # Same call as odoo.service.server.preload_registries: the config
+        # dicts themselves are passed as arguments.
+        return Registry.new(
+            "db",
+            update_module=True,
+            install_modules=config["init"],
+            upgrade_modules=config["update"],
+        )
+
+    def test_upgrade_existing_db(self):
+        with self._patched(db_in_creation=False) as calls:
+            self._new()
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(calls[0]["upgrade_modules"], {"module_a": True})
+        self.assertEqual(calls[1]["upgrade_modules"], {})
+        self.assertEqual(calls[1]["install_modules"], {})
+
+    def test_upgrade_db_creation(self):
+        with self._patched(db_in_creation=True) as calls:
+            self._new()
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(
+            calls[0]["install_modules"], {"base": True, "module_b": True})
+        self.assertEqual(calls[1]["install_modules"], {})
+        self.assertEqual(calls[1]["upgrade_modules"], {})
