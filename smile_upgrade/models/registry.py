@@ -1,3 +1,4 @@
+import copy
 import inspect
 import logging
 import os
@@ -29,6 +30,12 @@ def new(
     with cls._lock:
         _upgrade_running.value = True
         upgrades = False
+        # _run_upgrade_pre updates config["init"] / config["update"] in place,
+        # and these are the very objects received as arguments: keep copies
+        # of the original values for the second native_new call.
+        original_kwargs = dict(kwargs)
+        for key in ("install_modules", "upgrade_modules"):
+            original_kwargs[key] = copy.copy(kwargs.get(key, ()))
         try:
             with UpgradeManager(db_name) as upgrade_manager:
                 upgrades = upgrade_manager.upgrades
@@ -42,7 +49,11 @@ def new(
                                  upgrade_manager.code_version)
                     initial_config = _get_initial_config()
                     _run_upgrade_pre(upgrade_manager)
-                    native_new(db_name, **kwargs)
+                    native_new(db_name, **{
+                        **kwargs,
+                        "install_modules": config["init"],
+                        "upgrade_modules": config["update"],
+                    })
                     _run_upgrade_post(upgrade_manager, initial_config)
                     _logger.info("%s upgrade successfully loaded in %ss",
                                  upgrade_manager.code_version,
@@ -51,7 +62,10 @@ def new(
                     _logger.info("no upgrade to load")
             # Remove base from "init", to avoid update of the module
             config["init"].pop("base", None)
-            registry = native_new(db_name, **kwargs)
+            if isinstance(original_kwargs.get("install_modules"), dict):
+                # Not aliased to config["init"] anymore: drop base here too
+                original_kwargs["install_modules"].pop("base", None)
+            registry = native_new(db_name, **original_kwargs)
             if upgrades and config.get("stop_after_upgrades"):
                 _logger.info("Stopping Odoo server")
                 os._exit(0)
