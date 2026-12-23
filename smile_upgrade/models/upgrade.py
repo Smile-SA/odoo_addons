@@ -11,7 +11,8 @@ from odoo.tools import parse_version
 from odoo.tools.convert import convert_csv_import, convert_xml_import
 from odoo.tools.safe_eval import safe_eval
 
-from .config import configuration as upgrade_config, get_odoo_bool_option
+from .config import (
+    configuration as upgrade_config, get_odoo_bool_option, get_upgrade_files)
 
 _logger = logging.getLogger(__package__)
 
@@ -136,28 +137,11 @@ class UpgradeManager(object):
 
     def _get_upgrades_list(self, upgrades_path):
         upgrades = []
-        for dirname in os.listdir(upgrades_path):
-            dir_path, file_path = self._get_upgrade_file(
-                upgrades_path, dirname)
-            if not dir_path or not file_path:
-                continue
+        for file_path in get_upgrade_files(upgrades_path):
+            dir_path = os.path.dirname(file_path)
             if upgrade := self._get_upgrade(dir_path, file_path):
                 upgrades.append(upgrade)
         return upgrades
-
-    def _get_upgrade_file(self, upgrades_path, dirname):
-        dir_path = os.path.join(upgrades_path, dirname)
-        if not os.path.isdir(dir_path):
-            return False, False
-        file_path = os.path.join(dir_path, "__upgrade__.py")
-        if dir_path and not os.path.exists(file_path):
-            _logger.warning(f"{file_path} doesn't exist")
-            return False, False
-        elif not os.path.isfile(file_path):
-            _logger.warning(u"%s is not a file", file_path)
-            return False, False
-
-        return dir_path, file_path
 
     def _get_upgrade(self, dir_path, file_path):
         with open(file_path) as upgrade_file:

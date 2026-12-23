@@ -5,7 +5,10 @@ Add these options to the Odoo configuration file, in a `[smile_upgrade]` section
 upgrades_path=upgrades
 ```
 
-- `upgrades_path` (required): path to the upgrades directory.
+- `upgrades_path` (required to apply upgrades): path to the upgrades directory. Odoo does
+  not start if this directory cannot be read, if its `upgrade.conf` does not set a
+  version, or if one of the upgrades cannot be read. Directories without `__upgrade__.py`
+  are ignored. Leave the option out to start Odoo without upgrades.
 - `stop_after_upgrades`: stop the server once the upgrades are applied (exit code 0), or
   when they fail (exit code 1). Nothing stops if there was no upgrade to apply.
 - `no_upgrade_lock`: do not take the database lock while upgrading.
