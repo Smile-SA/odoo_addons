@@ -1,4 +1,9 @@
-Add these options to the Odoo configuration file:
+Add these options to the Odoo configuration file, in a `[smile_upgrade]` section:
+
+``` ini
+[smile_upgrade]
+upgrades_path=upgrades
+```
 
 - `upgrades_path` (required): path to the upgrades directory.
 - `stop_after_upgrades`: stop the server once the upgrades are applied (exit code 0), or
@@ -7,8 +12,10 @@ Add these options to the Odoo configuration file:
 - `force_reload_upgrade`: apply the upgrade of the current code version again, even if
   the database already has it. It can also be set in `upgrade.conf`.
 
-The last three options are read as raw text from the Odoo configuration file: any value,
-`False` included, turns them on. To keep one off, leave it out of the file.
+The last three options are off by default. Set them to `True` to turn them on.
+
+The `[options]` section is still read for compatibility, but Odoo logs a warning for
+each option it does not know there.
 
 Structure the upgrades directory like this:
 

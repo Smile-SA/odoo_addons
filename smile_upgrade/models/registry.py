@@ -6,6 +6,7 @@ import time
 from odoo.modules.registry import Registry
 from odoo.tools import config
 
+from .config import get_odoo_bool_option
 from .upgrade import UpgradeManager
 
 _logger = logging.getLogger(__name__)
@@ -52,7 +53,7 @@ def new(
             # Remove base from "init", to avoid update of the module
             config["init"].pop("base", None)
             registry = native_new(db_name, **kwargs)
-            if upgrades and config.get("stop_after_upgrades"):
+            if upgrades and get_odoo_bool_option("stop_after_upgrades"):
                 _logger.info("Stopping Odoo server")
                 os._exit(0)
             return registry
@@ -69,7 +70,7 @@ def _is_db_initialization():
 
 
 def _manage_upgrade_errors(upgrades, e):
-    if upgrades and config.get("stop_after_upgrades"):
+    if upgrades and get_odoo_bool_option("stop_after_upgrades"):
         _logger.error(str(e), exc_info=True)
         _logger.critical("Upgrade FAILED")
         _logger.info("Stopping Odoo server")
