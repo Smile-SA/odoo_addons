@@ -60,11 +60,6 @@ def new(
                                  time.time() - t0)
                 else:
                     _logger.info("no upgrade to load")
-            # Remove base from "init", to avoid update of the module
-            config["init"].pop("base", None)
-            if isinstance(original_kwargs.get("install_modules"), dict):
-                # Not aliased to config["init"] anymore: drop base here too
-                original_kwargs["install_modules"].pop("base", None)
             registry = native_new(db_name, **original_kwargs)
             if upgrades and config.get("stop_after_upgrades"):
                 _logger.info("Stopping Odoo server")

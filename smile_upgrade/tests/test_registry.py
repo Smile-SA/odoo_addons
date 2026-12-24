@@ -9,10 +9,9 @@ from odoo.addons.smile_upgrade.models import registry as registry_module
 
 
 class FakeUpgradeManager:
-    upgrades = True
-
-    def __init__(self, db_in_creation=False):
+    def __init__(self, db_in_creation=False, upgrades=True):
         self.db_in_creation = db_in_creation
+        self.upgrades = upgrades
         self.modules_to_upgrade = ["module_a"]
         self.modules_to_install_at_creation = ["module_b"]
         self.code_version = "test"
@@ -35,8 +34,8 @@ class FakeUpgradeManager:
 
 class TestRegistryNew(BaseCase):
     @contextmanager
-    def _patched(self, db_in_creation):
-        manager = FakeUpgradeManager(db_in_creation)
+    def _patched(self, db_in_creation, upgrades=True):
+        manager = FakeUpgradeManager(db_in_creation, upgrades)
         calls = []
 
         def fake_native_new(db_name, **kwargs):
@@ -80,7 +79,7 @@ class TestRegistryNew(BaseCase):
         self.assertEqual(len(calls), 2)
         self.assertEqual(calls[0]["upgrade_modules"], {"module_a": True})
         self.assertEqual(calls[1]["upgrade_modules"], {})
-        self.assertEqual(calls[1]["install_modules"], {})
+        self.assertEqual(calls[1]["install_modules"], {"base": True})
 
     def test_upgrade_db_creation(self):
         with self._patched(db_in_creation=True) as calls:
@@ -88,5 +87,20 @@ class TestRegistryNew(BaseCase):
         self.assertEqual(len(calls), 2)
         self.assertEqual(
             calls[0]["install_modules"], {"base": True, "module_b": True})
-        self.assertEqual(calls[1]["install_modules"], {})
+        self.assertEqual(calls[1]["install_modules"], {"base": True})
         self.assertEqual(calls[1]["upgrade_modules"], {})
+
+    def test_db_creation_without_upgrade(self):
+        with self._patched(db_in_creation=True, upgrades=False) as calls:
+            self._new()
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0]["install_modules"], {"base": True})
+
+    def test_upgrade_db_creation_from_database_manager(self):
+        # odoo.modules.db._initialize_db passes neither install_modules
+        # nor upgrade_modules
+        with self._patched(db_in_creation=True) as calls:
+            registry_module.new.__func__(Registry, "db", update_module=True)
+        self.assertEqual(len(calls), 2)
+        self.assertIn("module_b", calls[0]["install_modules"])
+        self.assertEqual(calls[1]["install_modules"], {})
