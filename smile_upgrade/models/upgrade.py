@@ -7,11 +7,12 @@ import functools
 from odoo import api, sql_db, SUPERUSER_ID
 from odoo.exceptions import UserError
 import odoo.modules as addons
-from odoo.tools import parse_version, config
+from odoo.tools import parse_version
 from odoo.tools.convert import convert_csv_import, convert_xml_import
 from odoo.tools.safe_eval import safe_eval
 
-from .config import configuration as upgrade_config
+from .config import (
+    configuration as upgrade_config, get_odoo_bool_option, get_upgrade_files)
 
 _logger = logging.getLogger(__package__)
 
@@ -35,7 +36,7 @@ class UpgradeManager(object):
             self.upgrades[-1].modules_to_install_at_creation or []
 
     def __enter__(self):
-        if config.get('no_upgrade_lock'):
+        if get_odoo_bool_option('no_upgrade_lock'):
             return self
         #  Lock upgrade to avoid concurrent upgrade in multi front
         #  configuration
@@ -51,7 +52,7 @@ class UpgradeManager(object):
         return self
 
     def __exit__(self, exc_type, exc_value, traceback):
-        if not config.get('no_upgrade_lock'):
+        if not get_odoo_bool_option('no_upgrade_lock'):
             _logger.info('Unlocking upgrade...')
             self.cr.execute("SELECT pg_advisory_unlock(5665)")
         if exc_type is None:
@@ -136,28 +137,11 @@ class UpgradeManager(object):
 
     def _get_upgrades_list(self, upgrades_path):
         upgrades = []
-        for dirname in os.listdir(upgrades_path):
-            dir_path, file_path = self._get_upgrade_file(
-                upgrades_path, dirname)
-            if not dir_path or not file_path:
-                continue
+        for file_path in get_upgrade_files(upgrades_path):
+            dir_path = os.path.dirname(file_path)
             if upgrade := self._get_upgrade(dir_path, file_path):
                 upgrades.append(upgrade)
         return upgrades
-
-    def _get_upgrade_file(self, upgrades_path, dirname):
-        dir_path = os.path.join(upgrades_path, dirname)
-        if not os.path.isdir(dir_path):
-            return False, False
-        file_path = os.path.join(dir_path, "__upgrade__.py")
-        if dir_path and not os.path.exists(file_path):
-            _logger.warning(f"{file_path} doesn't exist")
-            return False, False
-        elif not os.path.isfile(file_path):
-            _logger.warning(u"%s is not a file", file_path)
-            return False, False
-
-        return dir_path, file_path
 
     def _get_upgrade(self, dir_path, file_path):
         with open(file_path) as upgrade_file:

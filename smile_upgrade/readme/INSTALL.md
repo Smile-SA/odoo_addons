@@ -12,3 +12,10 @@ or add this line to the Odoo configuration file:
 ``` ini
 server_wide_modules = web,smile_upgrade
 ```
+
+On a new database, the module is installed automatically with `web`. On an existing
+database, install it once:
+
+``` shell
+odoo-bin -c <config_file> -d <db_name> -i smile_upgrade
+```

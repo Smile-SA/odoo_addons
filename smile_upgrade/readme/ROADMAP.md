@@ -6,8 +6,6 @@
   aborted, so the next file fails.
 - An `__upgrade__.py` with a syntax error stops the server start instead of being
   skipped.
-- `stop_after_upgrades`, `no_upgrade_lock` and `force_reload_upgrade` are read as raw
-  text from the Odoo configuration file, so `False` turns them on.
 - `modules_to_install_at_creation` is ignored when the database is created from the
   database manager. It works when the database is created from the command line with
   `-i`.
