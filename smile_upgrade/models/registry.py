@@ -1,4 +1,3 @@
-import copy
 import inspect
 import logging
 import os
@@ -30,12 +29,7 @@ def new(
     with cls._lock:
         _upgrade_running.value = True
         upgrades = False
-        # _run_upgrade_pre updates config["init"] / config["update"] in place,
-        # and these are the very objects received as arguments: keep copies
-        # of the original values for the second native_new call.
-        original_kwargs = dict(kwargs)
-        for key in ("install_modules", "upgrade_modules"):
-            original_kwargs[key] = copy.copy(kwargs.get(key, ()))
+        upgrade_registry = None
         try:
             with UpgradeManager(db_name) as upgrade_manager:
                 upgrades = upgrade_manager.upgrades
@@ -49,7 +43,7 @@ def new(
                                  upgrade_manager.code_version)
                     initial_config = _get_initial_config()
                     _run_upgrade_pre(upgrade_manager)
-                    native_new(db_name, **{
+                    upgrade_registry = native_new(db_name, **{
                         **kwargs,
                         "install_modules": config["init"],
                         "upgrade_modules": config["update"],
@@ -58,9 +52,19 @@ def new(
                     _logger.info("%s upgrade successfully loaded in %ss",
                                  upgrade_manager.code_version,
                                  time.time() - t0)
+                    # The modules requested in the command line were handled
+                    # with the upgrade: a second update would overwrite the
+                    # changes of the post-load files.
+                    kwargs.update(
+                        install_modules=(),
+                        upgrade_modules=(),
+                        reinit_modules=(),
+                    )
                 else:
                     _logger.info("no upgrade to load")
-            registry = native_new(db_name, **original_kwargs)
+            registry = native_new(db_name, **kwargs)
+            if upgrade_registry and config["test_enable"]:
+                _report_upgrade_tests(upgrade_registry, registry)
             if upgrades and config.get("stop_after_upgrades"):
                 _logger.info("Stopping Odoo server")
                 os._exit(0)
@@ -113,6 +117,13 @@ def _run_upgrade_post(
     upgrade_manager.reload_translations()
     upgrade_manager.set_db_version()
     config["max_cron_threads"] = max_cron_threads
+
+
+def _report_upgrade_tests(upgrade_registry, registry):
+    # Odoo reads the modules to test and the test results on the last
+    # registry only: without this, failed tests would be ignored.
+    registry.updated_modules += upgrade_registry.updated_modules
+    registry._assertion_report.update(upgrade_registry._assertion_report)
 
 
 Registry.new = new

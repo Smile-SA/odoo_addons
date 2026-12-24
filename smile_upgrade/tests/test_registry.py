@@ -1,8 +1,10 @@
 from contextlib import contextmanager
+from types import SimpleNamespace
 from unittest import mock
 
 from odoo.modules.registry import Registry
 from odoo.tests.common import BaseCase
+from odoo.tests.result import OdooTestResult
 from odoo.tools import config
 
 from odoo.addons.smile_upgrade.models import registry as registry_module
@@ -43,8 +45,14 @@ class TestRegistryNew(BaseCase):
             calls.append({
                 "install_modules": dict(kwargs["install_modules"]),
                 "upgrade_modules": dict(kwargs["upgrade_modules"]),
+                "reinit_modules": dict(kwargs.get("reinit_modules", ())),
             })
-            return mock.sentinel.registry
+            report = OdooTestResult()
+            report.testsRun = 1
+            return SimpleNamespace(
+                updated_modules=list(kwargs["upgrade_modules"]),
+                _assertion_report=report,
+            )
 
         saved = {k: config[k] for k in ("init", "update")}
         config["init"], config["update"] = {"base": True}, {}
@@ -79,7 +87,29 @@ class TestRegistryNew(BaseCase):
         self.assertEqual(len(calls), 2)
         self.assertEqual(calls[0]["upgrade_modules"], {"module_a": True})
         self.assertEqual(calls[1]["upgrade_modules"], {})
-        self.assertEqual(calls[1]["install_modules"], {"base": True})
+        self.assertEqual(calls[1]["install_modules"], {})
+
+    def test_upgrade_with_modules_updated_from_command_line(self):
+        with self._patched(db_in_creation=False) as calls:
+            config["update"]["module_c"] = True
+            registry = registry_module.new.__func__(
+                Registry,
+                "db",
+                update_module=True,
+                install_modules=config["init"],
+                upgrade_modules=config["update"],
+                reinit_modules={"module_d": True},
+            )
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(
+            calls[0]["upgrade_modules"], {"module_a": True, "module_c": True})
+        self.assertEqual(calls[0]["reinit_modules"], {"module_d": True})
+        self.assertEqual(calls[1]["upgrade_modules"], {})
+        self.assertEqual(calls[1]["reinit_modules"], {})
+        # Otherwise Odoo would skip the tests of the updated modules
+        self.assertCountEqual(
+            registry.updated_modules, ["module_a", "module_c"])
+        self.assertEqual(registry._assertion_report.testsRun, 2)
 
     def test_upgrade_db_creation(self):
         with self._patched(db_in_creation=True) as calls:
@@ -87,7 +117,7 @@ class TestRegistryNew(BaseCase):
         self.assertEqual(len(calls), 2)
         self.assertEqual(
             calls[0]["install_modules"], {"base": True, "module_b": True})
-        self.assertEqual(calls[1]["install_modules"], {"base": True})
+        self.assertEqual(calls[1]["install_modules"], {})
         self.assertEqual(calls[1]["upgrade_modules"], {})
 
     def test_db_creation_without_upgrade(self):
