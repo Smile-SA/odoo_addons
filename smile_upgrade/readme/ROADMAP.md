@@ -8,10 +8,6 @@
   skipped.
 - `stop_after_upgrades`, `no_upgrade_lock` and `force_reload_upgrade` are read as raw
   text from the Odoo configuration file, so `False` turns them on.
-- `modules_to_install_at_creation` is ignored when the database is created from the
-  database manager. It works when the database is created from the command line with
-  `-i`.
-- The modules listed in `modules_to_upgrade` are updated twice during the same startup.
 - SQL files are split on `;`. A semicolon inside a string literal or a PL/pgSQL block
   breaks the script.
 - Waiting for the upgrade lock has no timeout.
